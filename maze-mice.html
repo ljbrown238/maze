@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maze Mice</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="canonical" href="https://maze-beryl-iota.vercel.app/">
+<meta name="description" content="Watch red mice find their way out of randomly generated mazes. Change the size, density, speed and colors, or see the view from behind each mouse in 3D.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Maze Mice">
+<meta property="og:title" content="Maze Mice">
+<meta property="og:description" content="Watch red mice find their way out of randomly generated mazes. Change the size, density, speed and colors, or see the view from behind each mouse in 3D.">
+<meta property="og:url" content="https://maze-beryl-iota.vercel.app/">
+<meta property="og:image" content="https://maze-beryl-iota.vercel.app/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A maze seen from above. A blue trail through it spells Maze Mice, and a red mouse stands in the exit of the green outer wall.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="claude:search" content="A grid of small randomly generated mazes, each solved at the same time by a red dot mouse seen from above. White walls on a black background by default, a blue trail behind each mouse that darkens each time the mouse crosses its own path (with a 1 to 9 colour key), and a border that turns green when the mouse escapes. A 3D view button adds a chunky retro 16:9 view from behind each mouse under its maze, and an Algorithm button adds a live panel of the depth-first search: stack depth, steps, turns, dead ends and each decision. Sliders set the number of mazes, their size, density, mouse speed and panel size, with colour pickers for the trail, walls and background, a restart button, and buttons to save the current settings as the default or reset them.">
+<style>
+:root{--bg:#000;--panel:#0d0f12;--line:#23272e;--text:#e8eaed;--dim:#8b939e;--green:#22e36b;--red:#ff2d2d;--blue:#23479b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 12px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:8px}
+.row h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.02em}
+#key{display:flex;gap:2px;margin-left:auto}
+#key span{width:17px;height:17px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);font-size:9px;font-weight:600;line-height:17px;text-align:center;font-variant-numeric:tabular-nums}
+#status{color:var(--dim);font-variant-numeric:tabular-nums}
+#status.all{color:var(--green)}
+.row button{border-radius:6px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.row button:active{transform:translateY(1px)}
+#restart{background:#fff;color:#000;border:1px solid #fff}
+.tog{background:transparent;color:var(--text);border:1px solid #4a515c}
+.tog[aria-pressed=true]{background:var(--green);color:#000;border-color:var(--green)}
+.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px}
+.sliders label{display:block;color:var(--dim);font-size:12px}
+.sliders label b{float:right;color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+.sliders input{display:block;width:100%;margin:4px 0 0;accent-color:#fff}
+.sliders input[type=color]{height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:#000;cursor:pointer}
+</style>
+<div class="bar">
+  <div class="row">
+    <h1>Maze Mice</h1>
+    <span id="key" role="img" aria-label="Trail colour key: 1 visit is lightest, 9 or more is darkest"></span>
+    <span id="status"></span>
+    <button id="view3d" class="tog" type="button" aria-pressed="false">3D view</button>
+    <button id="algo" class="tog" type="button" aria-pressed="false">Algorithm</button>
+    <button id="savedef" class="tog" type="button">Save as default</button>
+    <button id="resetdef" class="tog" type="button">Reset</button>
+    <button id="restart" type="button">Restart</button>
+  </div>
+  <div class="sliders">
+    <label for="count">Mazes <b id="countV"></b><input id="count" type="range" min="1" max="120" step="1" value="12"></label>
+    <label for="size">Maze size <b id="sizeV"></b><input id="size" type="range" min="60" max="320" step="10" value="150"></label>
+    <label for="dens">Density <b id="densV"></b><input id="dens" type="range" min="1" max="10" step="1" value="6"></label>
+    <label for="speed">Mouse speed <b id="speedV"></b><input id="speed" type="range" min="1" max="10" step="1" value="5"></label>
+    <label for="vsize">Panel size <b id="vsizeV"></b><input id="vsize" type="range" min="120" max="640" step="20" value="320"></label>
+    <label for="trail">Trail color <b id="trailV"></b><input id="trail" type="color" value="#23479b"></label>
+    <label for="wall">Wall color <b id="wallV"></b><input id="wall" type="color" value="#ffffff"></label>
+    <label for="bgc">Background color <b id="bgcV"></b><input id="bgc" type="color" value="#000000"></label>
+  </div>
+</div>
+
+<style>
+#stage{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:16px;padding:16px 12px 32px}
+.maze{display:flex;flex-direction:column;align-items:center;gap:8px}
+.board{position:relative;line-height:0}
+.board canvas{display:block}
+.mouse{position:absolute;left:0;top:0;border-radius:50%;background:var(--red);box-shadow:0 0 6px rgba(255,45,45,.8);will-change:transform;pointer-events:none}
+.view{display:none;width:var(--vw,240px);max-width:calc(100vw - 24px);aspect-ratio:16/9;image-rendering:pixelated;border:1px solid var(--line)}
+#stage.show3d .view{display:block}
+.algo{display:none;width:var(--vw,240px);max-width:calc(100vw - 24px);aspect-ratio:16/9;border:1px solid var(--line)}
+#stage.showalgo .algo{display:block}
+</style>
+<div id="stage"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Density step -> pixels per cell (wall, trail and mouse sizes all derive from this).
+  var CELL_PX = [40, 32, 26, 20, 16, 12, 10, 8, 6, 4];
+  // Speed step -> cells per second.
+  var SPEEDS = [2, 4, 7, 11, 16, 24, 34, 48, 70, 100];
+  var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0]; // N, E, S, W
+  var WALL = '#ffffff', BG = '#000000', TRAIL = '#23479b', GREEN = '#22e36b';
+
+  // 3D view: low internal resolution, scaled up with hard pixels.
+  var VW = 256, VH = 144;            // 16:9
+  var F = VW / 2;                    // focal length for a 90 degree field of view
+  var HZ = Math.round(VH * 0.3);     // horizon line (camera tilted down a little)
+  var CAM_H = 0.35;                  // camera height, walls are 1 cell tall
+  var CAM_BACK = 0.45;               // how far behind the mouse the camera sits, in cells
+  var BALL = 0.065;                   // mouse radius in cells
+  var LEVELS = 20;                   // distance shading bands
+  var pal = [[], []], floorCol = '#222', ceilCol = '#000';
+  // Trail colours by how many times the mouse has been in a cell (1..9).
+  // Level 5 is the chosen trail colour; lower is lighter, higher is darker.
+  var tcol = [];
+  var buckets = [[], [], [], [], [], [], [], [], [], []];   // by level; 0 is unused
+
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage'), statusEl = $('status'), keyEl = $('key'), btn3d = $('view3d'), btnAlgo = $('algo');
+  var inCount = $('count'), inSize = $('size'), inDens = $('dens'), inSpeed = $('speed'),
+      inTrail = $('trail'), inWall = $('wall'), inBg = $('bgc'), inVsize = $('vsize');
+
+  var mazes = [];
+  var solved = 0;
+  var speed = SPEEDS[4];
+  var show3d = false, showAlgo = false, tick = 0;
+  var AW = 400, AH = 225;            // algorithm panel layout size (16:9)
+  var DIRN = ['N', 'E', 'S', 'W'];
+
+  function rnd(n) { return Math.floor(Math.random() * n); }
+
+  function rgb(h) { return [parseInt(h.slice(1, 3), 16) || 0, parseInt(h.slice(3, 5), 16) || 0, parseInt(h.slice(5, 7), 16) || 0]; }
+  function mix(a, b, t) {
+    return 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * t) + ',' + Math.round(a[1] + (b[1] - a[1]) * t) + ',' + Math.round(a[2] + (b[2] - a[2]) * t) + ')';
+  }
+
+  function labels() {
+    $('countV').textContent = inCount.value;
+    $('sizeV').textContent = inSize.value + ' px';
+    $('densV').textContent = CELL_PX[inDens.value - 1] + ' px cells';
+    $('speedV').textContent = SPEEDS[inSpeed.value - 1] + ' cells/s';
+    $('vsizeV').textContent = inVsize.value + ' px';
+    speed = SPEEDS[inSpeed.value - 1];
+    TRAIL = inTrail.value || TRAIL;
+    WALL = inWall.value || WALL;
+    BG = inBg.value || BG;
+    $('trailV').textContent = TRAIL;
+    $('wallV').textContent = WALL;
+    $('bgcV').textContent = BG;
+    document.documentElement.style.setProperty('--bg', BG);
+    stage.style.setProperty('--vw', inVsize.value + 'px');
+
+    // Wall shades for the 3D view: fade toward the background with distance,
+    // and darken walls facing one axis so corners read clearly.
+    var w = rgb(WALL), b = rgb(BG);
+    for (var i = 0; i < LEVELS; i++) {
+      var s = Math.max(0.16, 1 - (i / LEVELS) * 0.88);
+      pal[0][i] = mix(b, w, s);
+      pal[1][i] = mix(b, w, s * 0.68);
+    }
+    floorCol = mix(b, w, 0.15);
+    ceilCol = mix(b, w, 0.03);
+
+    var t = rgb(TRAIL), white = [255, 255, 255], black = [0, 0, 0];
+    if (!keyEl.firstChild) {
+      for (var j = 1; j <= 9; j++) {
+        var sq = document.createElement('span');
+        sq.textContent = j;
+        keyEl.appendChild(sq);
+      }
+    }
+    for (var lv = 1; lv <= 9; lv++) {
+      var to = lv < 5 ? white : black, amt = Math.abs(lv - 5) / 4 * 0.82;
+      var cr = t[0] + (to[0] - t[0]) * amt, cg = t[1] + (to[1] - t[1]) * amt, cb = t[2] + (to[2] - t[2]) * amt;
+      tcol[lv] = 'rgb(' + Math.round(cr) + ',' + Math.round(cg) + ',' + Math.round(cb) + ')';
+      var cell = keyEl.children[lv - 1];
+      cell.style.background = tcol[lv];
+      cell.style.color = (0.299 * cr + 0.587 * cg + 0.114 * cb) > 140 ? '#000' : '#fff';
+    }
+  }
+
+  // Trail level of a cell: 1 on the first visit, +1 for each return, capped at 9.
+  function lvl(m, cell) {
+    var v = m.cnt[cell];
+    return v < 1 ? 1 : v > 9 ? 9 : v;
+  }
+
+  // Redraw the part of the trail that lies inside one cell, in that cell's colour.
+  function repaintCell(m, cell) {
+    var n = m.n, x = cell % n, y = (cell - x) / n, h = m.c / 2;
+    var px = x * m.c + m.half, py = y * m.c + m.half, ctx = m.ctx;
+    ctx.strokeStyle = ctx.fillStyle = tcol[lvl(m, cell)];
+    ctx.lineWidth = m.tw;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    if (m.tr[cell] & 1) { ctx.moveTo(px, py); ctx.lineTo(px + h, py); }
+    if (m.tr[cell] & 2) { ctx.moveTo(px, py); ctx.lineTo(px, py + h); }
+    if (x > 0 && (m.tr[cell - 1] & 1)) { ctx.moveTo(px, py); ctx.lineTo(px - h, py); }
+    if (y > 0 && (m.tr[cell - n] & 2)) { ctx.moveTo(px, py); ctx.lineTo(px, py - h); }
+    if (m.exitOut && cell === m.exitCell) { ctx.moveTo(px, py); ctx.lineTo(m.x, m.y); }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px, py, m.tw / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // After a colour change, repaint every maze in place.
+  var recolorPending = false;
+  function recolorAll() {
+    if (recolorPending) return;
+    recolorPending = true;
+    requestAnimationFrame(function () {
+      recolorPending = false;
+      for (var i = 0; i < mazes.length; i++) {
+        paintBoard(mazes[i]);
+      }
+    });
+  }
+
+  function showStatus() {
+    statusEl.textContent = solved + ' / ' + mazes.length + ' solved';
+    statusEl.classList.toggle('all', mazes.length > 0 && solved === mazes.length);
+  }
+
+  function unsettle() { for (var i = 0; i < mazes.length; i++) { mazes[i].settled = false; mazes[i].adone = false; } }
+
+  // Build one maze: generate it, draw it, and place its mouse.
+  function makeMaze(S, c, dpr, ascale) {
+    var w = Math.max(1, Math.round(c / 6));          // wall thickness
+    if (Math.floor((S - w) / c) < 3) {               // keep at least a 3x3 grid
+      c = Math.max(4, Math.floor((S - 1) / 3));
+      w = Math.max(1, Math.round(c / 6));
+    }
+    var n = Math.max(3, Math.floor((S - w) / c));    // cells per side
+    var M = n * c + w;                               // drawn size in CSS px
+
+    // Perfect maze by iterative depth-first carving. open[i] holds passage bits.
+    var open = new Uint8Array(n * n);
+    var seen = new Uint8Array(n * n);
+    var stack = [rnd(n * n)];
+    seen[stack[0]] = 1;
+    while (stack.length) {
+      var cur = stack[stack.length - 1];
+      var x = cur % n, y = (cur - x) / n;
+      var opts = [];
+      for (var d = 0; d < 4; d++) {
+        var nx = x + DX[d], ny = y + DY[d];
+        if (nx >= 0 && ny >= 0 && nx < n && ny < n && !seen[ny * n + nx]) opts.push(d);
+      }
+      if (!opts.length) { stack.pop(); continue; }
+      var dir = opts[rnd(opts.length)];
+      var nxt = (y + DY[dir]) * n + x + DX[dir];
+      open[cur] |= 1 << dir;
+      open[nxt] |= 1 << ((dir + 2) % 4);
+      seen[nxt] = 1;
+      stack.push(nxt);
+    }
+
+    // One opening in the outer wall.
+    var exitDir = rnd(4), k = rnd(n);
+    var ex = exitDir === 1 ? n - 1 : exitDir === 3 ? 0 : k;
+    var ey = exitDir === 0 ? 0 : exitDir === 2 ? n - 1 : k;
+
+    var el = document.createElement('div');
+    el.className = 'maze';
+    var board = document.createElement('div');
+    board.className = 'board';
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(M * dpr);
+    cv.height = Math.round(M * dpr);
+    cv.style.width = M + 'px';
+    cv.style.height = M + 'px';
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(cv.width / M, 0, 0, cv.height / M, 0, 0);
+
+    var half = (c + w) / 2;                          // gridline -> cell centre
+    var r = Math.max(1.5, (c - w) * 0.36);           // mouse radius
+    var dot = document.createElement('div');
+    dot.className = 'mouse';
+    dot.style.width = dot.style.height = (2 * r) + 'px';
+    board.appendChild(cv);
+    board.appendChild(dot);
+
+    // The view from behind the mouse, shown under the maze when 3D view is on.
+    var vc = document.createElement('canvas');
+    vc.className = 'view';
+    vc.width = VW;
+    vc.height = VH;
+    el.appendChild(board);
+    el.appendChild(vc);
+
+    // Live read-out of the search, shown when Algorithm is on.
+    var ac = document.createElement('canvas');
+    ac.className = 'algo';
+    ac.width = AW * ascale;
+    ac.height = AH * ascale;
+    el.appendChild(ac);
+
+    var sx = n >> 1, sy = n >> 1;                    // mouse starts in the middle
+    var m = {
+      el: el, ctx: ctx, vctx: vc.getContext('2d'), dot: dot, n: n, c: c, w: w, M: M, r: r, half: half,
+      open: open, visited: new Uint8Array(n * n), path: [],
+      cnt: new Uint8Array(n * n),                    // times the mouse has entered each cell
+      exitOut: false,
+      tr: new Uint8Array(n * n),                     // walked edges: bit 1 = east, bit 2 = south
+      exitDir: exitDir, exitCell: ey * n + ex, gap0: k * c + w, gap1: (k + 1) * c,
+      cell: sy * n + sx, x: sx * c + half, y: sy * c + half,
+      ax: sx * c + half, ay: sy * c + half,          // where the current step started
+      ang: 0, tang: 0, hasAng: false, settled: false,
+      mv: null, done: false,
+      tw: Math.max(1, (c - w) * 0.35)
+    };
+    m.visited[m.cell] = 1;
+    m.cnt[m.cell] = 1;
+    m.actx = ac.getContext('2d');
+    m.ascale = ascale;
+    m.adone = false;
+    // Shortest possible route from the start to the exit, for comparison.
+    var distTo = new Int32Array(n * n).fill(-1), q = [m.cell], qi = 0;
+    distTo[m.cell] = 0;
+    while (qi < q.length && distTo[m.exitCell] < 0) {
+      var qc = q[qi++];
+      for (var bd = 0; bd < 4; bd++) {
+        if (!(open[qc] & (1 << bd))) continue;
+        var qn = qc + DX[bd] + DY[bd] * n;
+        if (distTo[qn] < 0) { distTo[qn] = distTo[qc] + 1; q.push(qn); }
+      }
+    }
+    m.s = { time: 0, fwd: 0, back: 0, L: 0, R: 0, U: 0, junc: 0, dead: 0, seen: 1, maxDepth: 0,
+            best: distTo[m.exitCell], dir: -1, mode: '', look: [0, 0, 0, 0], opts: [], pick: -1,
+            cx: sx, cy: sy, hist: [0] };
+    paintBoard(m);
+    placeDot(m);
+    return m;
+  }
+
+  // Draw a maze from scratch in the current colours: background, walls,
+  // outer border, and whatever trail the mouse has laid so far. Used when a
+  // maze is created and again whenever a colour changes, so a colour change
+  // never disturbs the run in progress.
+  function paintBoard(m) {
+    var ctx = m.ctx, n = m.n, c = m.c, w = m.w, open = m.open;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, m.M, m.M);
+    ctx.fillStyle = WALL;
+    ctx.beginPath();
+    for (var yy = 0; yy < n; yy++) {
+      for (var xx = 0; xx < n; xx++) {
+        var o = open[yy * n + xx];
+        if (xx < n - 1 && !(o & 2)) ctx.rect((xx + 1) * c, yy * c, w, c + w);
+        if (yy < n - 1 && !(o & 4)) ctx.rect(xx * c, (yy + 1) * c, c + w, w);
+      }
+    }
+    ctx.fill();
+    border(m, m.done ? GREEN : WALL);
+    for (var i = 0; i < m.cnt.length; i++) if (m.cnt[i]) repaintCell(m, i);
+  }
+
+  // Outer wall, leaving the exit gap open. Redrawn in green once solved.
+  function border(m, color) {
+    var ctx = m.ctx, M = m.M, w = m.w, far = m.n * m.c;
+    ctx.fillStyle = color;
+    for (var d = 0; d < 4; d++) {
+      var horiz = d === 0 || d === 2;
+      var pos = (d === 0 || d === 3) ? 0 : far;
+      var segs = d === m.exitDir ? [[0, m.gap0], [m.gap1, M]] : [[0, M]];
+      for (var i = 0; i < segs.length; i++) {
+        var a = segs[i][0], len = segs[i][1] - a;
+        if (horiz) ctx.fillRect(a, pos, len, w); else ctx.fillRect(pos, a, w, len);
+      }
+    }
+  }
+
+  function placeDot(m) {
+    m.dot.style.transform = 'translate3d(' + (m.x - m.r) + 'px,' + (m.y - m.r) + 'px,0)';
+  }
+
+  // Decide the mouse's next move: explore an untried passage, else back up.
+  function choose(m) {
+    var n = m.n, cell = m.cell, s = m.s;
+    var x = cell % n, y = (cell - x) / n, o = m.open[cell], opts = [];
+    var look = [0, 0, 0, 0];                         // 0 wall, 1 untried, 2 already walked, 3 exit
+    for (var d = 0; d < 4; d++) {
+      if (!(o & (1 << d))) continue;
+      var v = m.visited[(y + DY[d]) * n + x + DX[d]];
+      look[d] = v ? 2 : 1;
+      if (!v) opts.push(d);
+    }
+    var dir, to, mode;
+    if (cell === m.exitCell) {
+      dir = m.exitDir;
+      look[dir] = 3;
+      mode = 'exit';
+      m.mv = { fx: m.x, fy: m.y, tx: m.x + DX[dir] * m.c / 2, ty: m.y + DY[dir] * m.c / 2, len: m.c / 2, p: 0, from: cell, cell: cell, last: true };
+      m.exitOut = true;
+    } else {
+      if (opts.length) {
+        dir = opts[rnd(opts.length)];
+        to = (y + DY[dir]) * n + x + DX[dir];
+        m.path.push(cell);
+        m.visited[to] = 1;
+        s.seen++; s.fwd++;
+        if (opts.length > 1) s.junc++;
+        mode = 'explore';
+      } else if (m.path.length) {
+        to = m.path.pop();
+        dir = to === cell - n ? 0 : to === cell + 1 ? 1 : to === cell + n ? 2 : 3;
+        s.back++;
+        if (s.mode === 'explore') s.dead++;
+        mode = 'back';
+      } else {
+        m.done = true;                               // cannot happen in a perfect maze
+        return;
+      }
+      var tx = to % n, ty = (to - tx) / n;
+      m.mv = { fx: m.x, fy: m.y, tx: tx * m.c + m.half, ty: ty * m.c + m.half, len: m.c, p: 0, from: cell, cell: to, last: false };
+      // Entering a cell again darkens the trail inside it.
+      if (m.cnt[to] < 255) m.cnt[to]++;
+      if (m.cnt[to] > 1) repaintCell(m, to);
+    }
+    // Book-keeping for the algorithm panel.
+    if (s.dir >= 0) {
+      var turn = (dir - s.dir + 4) % 4;
+      if (turn === 1) s.R++; else if (turn === 3) s.L++; else if (turn === 2) s.U++;
+    }
+    s.dir = dir; s.mode = mode; s.look = look; s.opts = opts; s.pick = dir; s.cx = x; s.cy = y;
+    if (m.path.length > s.maxDepth) s.maxDepth = m.path.length;
+    s.hist.push(m.path.length);
+    if (s.hist.length > 800) s.hist.splice(0, 400);
+  }
+
+  // Advance a mouse by `dist` CSS pixels, drawing its trail as it goes.
+  // Each step is drawn in two halves: the half inside the cell being left
+  // and the half inside the cell being entered, each in its cell's colour.
+  function advance(m, dist) {
+    var ctx = m.ctx, finished = false, mid = m.c / 2;
+    while (dist > 0 && !m.done) {
+      if (!m.mv) {
+        choose(m);
+        if (!m.mv) break;
+        // Remember where this step began and which way the mouse now faces.
+        m.ax = m.x; m.ay = m.y;
+        m.tang = Math.atan2(m.mv.ty - m.mv.fy, m.mv.tx - m.mv.fx);
+        if (!m.hasAng) { m.ang = m.tang; m.hasAng = true; }
+      }
+      var mv = m.mv;
+      var stepLen = Math.min(mv.len - mv.p, dist);
+      mv.p += stepLen;
+      dist -= stepLen;
+      var ux = (mv.tx - mv.fx) / mv.len, uy = (mv.ty - mv.fy) / mv.len;
+      m.x = mv.fx + ux * mv.p;
+      m.y = mv.fy + uy * mv.p;
+
+      var pa = Math.min(mv.p, mid);
+      ctx.lineWidth = m.tw;
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = tcol[lvl(m, mv.from)];
+      ctx.beginPath();
+      ctx.moveTo(mv.fx, mv.fy);
+      ctx.lineTo(mv.fx + ux * pa, mv.fy + uy * pa);
+      ctx.stroke();
+      if (mv.p > mid) {
+        ctx.strokeStyle = tcol[lvl(m, mv.cell)];
+        ctx.beginPath();
+        ctx.moveTo(mv.fx + ux * mid, mv.fy + uy * mid);
+        ctx.lineTo(m.x, m.y);
+        ctx.stroke();
+      }
+
+      if (mv.p >= mv.len - 1e-6) {
+        if (!mv.last) {
+          var lo = Math.min(m.cell, mv.cell);
+          m.tr[lo] |= Math.abs(mv.cell - m.cell) === 1 ? 1 : 2;
+        }
+        m.x = mv.tx; m.y = mv.ty; m.cell = mv.cell; m.mv = null;
+        repaintCell(m, m.cell);
+        if (mv.last) { m.done = true; finished = true; }
+      }
+    }
+    placeDot(m);
+    if (finished) {
+      border(m, GREEN);
+      solved++;
+      showStatus();
+    }
+  }
+
+  // ---- 3D view --------------------------------------------------------
+
+  // Walk a ray through the grid until it meets a wall. Walls sit on cell
+  // edges, so a step is blocked whenever the passage bit is missing.
+  // Results land in hitDist / hitSide / hitExit.
+  var hitDist = 0, hitSide = 0, hitExit = false;
+  function cast(m, px, py, rx, ry) {
+    var n = m.n, open = m.open;
+    var mapX = Math.min(n - 1, Math.max(0, Math.floor(px)));
+    var mapY = Math.min(n - 1, Math.max(0, Math.floor(py)));
+    var ddx = rx === 0 ? 1e30 : Math.abs(1 / rx);
+    var ddy = ry === 0 ? 1e30 : Math.abs(1 / ry);
+    var stepX = rx < 0 ? -1 : 1, stepY = ry < 0 ? -1 : 1;
+    var sdx = rx < 0 ? (px - mapX) * ddx : (mapX + 1 - px) * ddx;
+    var sdy = ry < 0 ? (py - mapY) * ddy : (mapY + 1 - py) * ddy;
+    hitExit = false;
+    for (var guard = 0; guard < 400; guard++) {
+      var cell = mapY * n + mapX, d;
+      if (sdx < sdy) {
+        d = stepX > 0 ? 1 : 3;
+        if (!(open[cell] & (1 << d))) {
+          hitDist = sdx; hitSide = 0; hitExit = cell === m.exitCell && d === m.exitDir;
+          return;
+        }
+        mapX += stepX; sdx += ddx;
+      } else {
+        d = stepY > 0 ? 2 : 0;
+        if (!(open[cell] & (1 << d))) {
+          hitDist = sdy; hitSide = 1; hitExit = cell === m.exitCell && d === m.exitDir;
+          return;
+        }
+        mapY += stepY; sdy += ddy;
+      }
+    }
+    hitDist = 400; hitSide = 0;
+  }
+
+  // Camera for the frame being drawn, shared by the helpers below.
+  var camX = 0, camY = 0, dirX = 1, dirY = 0;
+  var NEAR = 0.08;
+
+  // Add one floor segment (in cell coordinates) to the current path.
+  function floorSeg(g, x1, y1, x2, y2) {
+    var ax = x1 - camX, ay = y1 - camY, bx = x2 - camX, by = y2 - camY;
+    var z1 = ax * dirX + ay * dirY, z2 = bx * dirX + by * dirY;
+    if (z1 < NEAR && z2 < NEAR) return;
+    var s1 = -ax * dirY + ay * dirX, s2 = -bx * dirY + by * dirX;
+    if (z1 < NEAR) { var t1 = (NEAR - z1) / (z2 - z1); s1 += (s2 - s1) * t1; z1 = NEAR; }
+    else if (z2 < NEAR) { var t2 = (NEAR - z2) / (z1 - z2); s2 += (s1 - s2) * t2; z2 = NEAR; }
+    g.moveTo(VW / 2 + s1 / z1 * F, HZ + CAM_H * F / z1);
+    g.lineTo(VW / 2 + s2 / z2 * F, HZ + CAM_H * F / z2);
+  }
+
+  function render(m, dt) {
+    var n = m.n, c = m.c, g = m.vctx;
+
+    // Turn smoothly toward the direction of travel.
+    var diff = m.tang - m.ang;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    m.ang += diff * (1 - Math.exp(-dt * (6 + speed * 0.5)));
+    if (m.done && Math.abs(diff) < 0.004) m.settled = true;
+    dirX = Math.cos(m.ang); dirY = Math.sin(m.ang);
+
+    // Mouse position in cell units, and a camera a little way behind it
+    // (pulled in if a wall is closer than that).
+    var mx = (m.x - m.half) / c + 0.5, my = (m.y - m.half) / c + 0.5;
+    var sx = Math.min(n - 1e-3, Math.max(1e-3, mx)), sy = Math.min(n - 1e-3, Math.max(1e-3, my));
+    cast(m, sx, sy, -dirX, -dirY);
+    var back = Math.max(0.02, Math.min(CAM_BACK, hitDist - 0.08));
+    camX = sx - dirX * back; camY = sy - dirY * back;
+
+    // Ceiling and floor.
+    g.fillStyle = ceilCol; g.fillRect(0, 0, VW, HZ);
+    g.fillStyle = floorCol; g.fillRect(0, HZ, VW, VH - HZ);
+
+    // Trail on the floor. Walls are painted afterwards, which hides any
+    // part of the trail that lies beyond them.
+    var cx0 = Math.floor(camX), cy0 = Math.floor(camY), R = 9;
+    var x0 = Math.max(0, cx0 - R), x1 = Math.min(n - 1, cx0 + R);
+    var y0 = Math.max(0, cy0 - R), y1 = Math.min(n - 1, cy0 + R);
+    var bi, bk, q;
+    for (bi = 1; bi <= 9; bi++) buckets[bi].length = 0;
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        var ci = y * n + x, b = m.tr[ci];
+        if (b & 1) buckets[Math.max(lvl(m, ci), lvl(m, ci + 1))].push(x + 0.5, y + 0.5, x + 1.5, y + 0.5);
+        if (b & 2) buckets[Math.max(lvl(m, ci), lvl(m, ci + n))].push(x + 0.5, y + 0.5, x + 0.5, y + 1.5);
+      }
+    }
+    buckets[lvl(m, m.cell)].push((m.ax - m.half) / c + 0.5, (m.ay - m.half) / c + 0.5, mx, my);
+    g.lineWidth = 1.5;
+    for (bi = 1; bi <= 9; bi++) {
+      q = buckets[bi];
+      if (!q.length) continue;
+      g.strokeStyle = tcol[bi];
+      g.beginPath();
+      for (bk = 0; bk < q.length; bk += 4) floorSeg(g, q[bk], q[bk + 1], q[bk + 2], q[bk + 3]);
+      g.stroke();
+    }
+
+    // Walls, one screen column at a time.
+    for (var col = 0; col < VW; col++) {
+      var k = 2 * (col + 0.5) / VW - 1;
+      cast(m, camX, camY, dirX - dirY * k, dirY + dirX * k);
+      var z = hitDist < 0.02 ? 0.02 : hitDist;
+      var top = Math.floor(HZ - (1 - CAM_H) * F / z), bot = Math.ceil(HZ + CAM_H * F / z);
+      if (top < 0) top = 0;
+      if (bot > VH) bot = VH;
+      g.fillStyle = hitExit ? GREEN : pal[hitSide][Math.min(LEVELS - 1, Math.floor(z * 1.5))];
+      g.fillRect(col, top, 1, bot - top);
+    }
+
+    // The mouse itself: a red ball on the floor ahead of the camera.
+    var rx = mx - camX, ry = my - camY;
+    var mz = rx * dirX + ry * dirY, ms = -rx * dirY + ry * dirX;
+    if (mz > 0.05) {
+      var bx = VW / 2 + ms / mz * F, br = BALL * F / mz;
+      var byc = HZ + (CAM_H - BALL) * F / mz;
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.beginPath(); g.ellipse(bx, byc + br, br * 1.1, br * 0.28, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ff2d2d';
+      g.beginPath(); g.arc(bx, byc, br, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ff8a8a';
+      g.beginPath(); g.arc(bx - br * 0.35, byc - br * 0.35, br * 0.22, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  // ---- Algorithm panel ----------------------------------------------
+
+  function renderAlgo(m) {
+    var g = m.actx, s = m.s, n = m.n, i;
+    var MONO = 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+    var TXT = '#e8eaed', DIM = '#8b939e', AMBER = '#ffb347';
+    g.setTransform(m.ascale, 0, 0, m.ascale, 0, 0);
+    g.fillStyle = '#0b0d10';
+    g.fillRect(0, 0, AW, AH);
+    g.textBaseline = 'alphabetic';
+
+    // Header: what is running, and what it is doing right now.
+    g.font = '600 11px ' + MONO;
+    g.textAlign = 'left';
+    g.fillStyle = DIM;
+    g.fillText('DEPTH-FIRST SEARCH \u00b7 random pick', 10, 17);
+    var label = m.done ? 'ESCAPED' : s.mode === 'explore' ? 'EXPLORING' : s.mode === 'back' ? 'BACKTRACKING' : s.mode === 'exit' ? 'EXIT FOUND' : 'READY';
+    g.fillStyle = m.done || s.mode === 'exit' ? GREEN : s.mode === 'back' ? AMBER : TXT;
+    g.textAlign = 'right';
+    g.fillText(label, AW - 10, 17);
+    g.fillStyle = '#23272e';
+    g.fillRect(10, 24, AW - 20, 1);
+
+    // Counters.
+    var steps = s.fwd + s.back, total = n * n;
+    var rows = [
+      ['Cell', '(' + s.cx + ', ' + s.cy + ')' + (s.dir >= 0 ? ' facing ' + DIRN[s.dir] : '')],
+      ['Time', s.time.toFixed(1) + ' s'],
+      ['Stack', m.path.length + '  (max ' + s.maxDepth + ')'],
+      ['Steps', steps + '  (' + s.fwd + ' new, ' + s.back + ' back)'],
+      ['Turns', 'L ' + s.L + '  R ' + s.R + '  U ' + s.U],
+      ['Choices', s.junc + ' at junctions'],
+      ['Dead ends', '' + s.dead],
+      ['Explored', s.seen + '/' + total + '  ' + Math.round(100 * s.seen / total) + '%'],
+      ['Best route', s.best + ' steps']
+    ];
+    g.textAlign = 'left';
+    g.font = '12px ' + MONO;
+    for (i = 0; i < rows.length; i++) {
+      var ry = 42 + i * 15;
+      g.fillStyle = DIM; g.fillText(rows[i][0], 10, ry);
+      g.fillStyle = TXT; g.fillText(rows[i][1], 90, ry);
+    }
+
+    // The decision at the current cell: what lies each way, and the pick.
+    var cx = 322, cy = 84, B = 20, OFF = 28;
+    g.fillStyle = '#1a1e24';
+    g.fillRect(cx - B / 2, cy - B / 2, B, B);
+    for (var d = 0; d < 4; d++) {
+      var px = cx + DX[d] * OFF, py = cy + DY[d] * OFF, k = s.look[d];
+      if (k === 0) {
+        g.fillStyle = '#5a616c';
+        if (DX[d]) g.fillRect(cx + DX[d] * (B / 2 + 3) - 1.5, cy - B / 2 - 2, 3, B + 4);
+        else g.fillRect(cx - B / 2 - 2, cy + DY[d] * (B / 2 + 3) - 1.5, B + 4, 3);
+      } else {
+        g.fillStyle = k === 1 ? TXT : k === 2 ? TRAIL : GREEN;
+        g.fillRect(px - B / 2, py - B / 2, B, B);
+        g.strokeStyle = d === s.pick ? '#ff2d2d' : '#5a616c';
+        g.lineWidth = d === s.pick ? 2.5 : 1;
+        g.strokeRect(px - B / 2, py - B / 2, B, B);
+      }
+      g.fillStyle = DIM;
+      g.font = '10px ' + MONO;
+      g.textAlign = 'center';
+      g.fillText(DIRN[d], cx + DX[d] * (OFF + B / 2 + 9), cy + DY[d] * (OFF + B / 2 + 9) + 3.5);
+    }
+    g.fillStyle = '#ff2d2d';
+    g.beginPath(); g.arc(cx, cy, 5, 0, Math.PI * 2); g.fill();
+
+    var l1, l2;
+    if (s.mode === 'explore') {
+      var names = [];
+      for (i = 0; i < s.opts.length; i++) names.push(DIRN[s.opts[i]]);
+      l1 = 'untried: ' + names.join(' ');
+      l2 = s.opts.length > 1 ? 'picked ' + DIRN[s.pick] + ' at random' : 'only way: ' + DIRN[s.pick];
+    } else if (s.mode === 'back') {
+      l1 = 'nothing untried here';
+      l2 = 'pop stack, back ' + DIRN[s.pick];
+    } else if (s.mode === 'exit') {
+      l1 = 'opening in outer wall';
+      l2 = 'leave ' + DIRN[s.pick];
+    } else { l1 = ''; l2 = ''; }
+    g.font = '11px ' + MONO;
+    g.fillStyle = DIM; g.fillText(l1, cx, 152);
+    g.fillStyle = TXT; g.fillText(l2, cx, 166);
+
+    // Stack depth over time.
+    var gx = 10, gy = 178, gw = AW - 20, gh = 38;
+    g.fillStyle = '#12151a';
+    g.fillRect(gx, gy, gw, gh);
+    var h = s.hist, cnt = Math.min(h.length, gw), from = h.length - cnt, top = Math.max(1, s.maxDepth);
+    g.beginPath();
+    g.moveTo(gx, gy + gh);
+    for (i = 0; i < cnt; i++) g.lineTo(gx + i, gy + gh - (h[from + i] / top) * (gh - 3));
+    g.lineTo(gx + cnt - 1, gy + gh);
+    g.closePath();
+    g.fillStyle = 'rgba(127,180,255,0.25)';
+    g.fill();
+    g.beginPath();
+    for (i = 0; i < cnt; i++) {
+      var yy = gy + gh - (h[from + i] / top) * (gh - 3);
+      if (i) g.lineTo(gx + i, yy); else g.moveTo(gx + i, yy);
+    }
+    g.strokeStyle = '#7fb4ff';
+    g.lineWidth = 1;
+    g.stroke();
+    g.font = '10px ' + MONO;
+    g.textAlign = 'right';
+    g.fillStyle = DIM;
+    g.fillText('stack depth over time', gx + gw - 4, gy + 11);
+  }
+
+  // ---------------------------------------------------------------------
+
+  function build() {
+    labels();
+    var count = +inCount.value;
+    var avail = Math.max(60, stage.clientWidth - 24);
+    var S = Math.min(+inSize.value, avail);
+    var c = CELL_PX[inDens.value - 1];
+    // Keep total canvas memory bounded when there are many large mazes.
+    var dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (count * S * S))));
+    var frag = document.createDocumentFragment();
+    mazes = [];
+    solved = 0;
+    for (var i = 0; i < count; i++) {
+      var m = makeMaze(S, c, dpr, count <= 40 ? 2 : 1);
+      mazes.push(m);
+      frag.appendChild(m.el);
+    }
+    stage.textContent = '';
+    stage.appendChild(frag);
+    showStatus();
+  }
+
+  var pending = false;
+  function queueBuild() {
+    labels();
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function () { pending = false; build(); });
+  }
+
+  function set3d(on) {
+    show3d = !!on;
+    stage.classList.toggle('show3d', show3d);
+    btn3d.setAttribute('aria-pressed', show3d ? 'true' : 'false');
+    unsettle();
+  }
+
+  function setAlgo(on) {
+    showAlgo = !!on;
+    stage.classList.toggle('showalgo', showAlgo);
+    btnAlgo.setAttribute('aria-pressed', showAlgo ? 'true' : 'false');
+    unsettle();
+  }
+
+  var last = 0;
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    tick++;
+    if (dt > 0) {
+      for (var i = 0; i < mazes.length; i++) {
+        var m = mazes[i];
+        if (!m.done) { m.s.time += dt; advance(m, speed * m.c * dt); }
+        if (show3d && !m.settled) render(m, dt);
+        // The panel is text-heavy, so each one redraws every fourth frame.
+        if (showAlgo && !m.adone && (m.done || ((tick + i) & 3) === 0)) {
+          renderAlgo(m);
+          if (m.done) m.adone = true;
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  inCount.addEventListener('input', queueBuild);
+  inSize.addEventListener('input', queueBuild);
+  inDens.addEventListener('input', queueBuild);
+  inSpeed.addEventListener('input', labels);
+  inVsize.addEventListener('input', labels);
+  inTrail.addEventListener('input', function () { labels(); unsettle(); recolorAll(); });
+  inWall.addEventListener('input', function () { labels(); unsettle(); recolorAll(); });
+  inBg.addEventListener('input', function () { labels(); unsettle(); recolorAll(); });
+  $('restart').addEventListener('click', build);
+  btn3d.addEventListener('click', function () { set3d(!show3d); });
+  btnAlgo.addEventListener('click', function () { setAlgo(!showAlgo); });
+
+  function state() {
+    return { count: inCount.value, size: inSize.value, dens: inDens.value, speed: inSpeed.value,
+             trail: inTrail.value, wall: inWall.value, bg: inBg.value, vsize: inVsize.value, v3d: show3d, algo: showAlgo };
+  }
+  // Saved defaults live in this browser's local storage.
+  var KEY = 'mazeMice.defaults.v1';
+  var factory = null;
+
+  function applyAll(d) {
+    if (d.count) inCount.value = d.count;
+    if (d.size) inSize.value = d.size;
+    if (d.dens) inDens.value = d.dens;
+    if (d.speed) inSpeed.value = d.speed;
+    if (d.trail) inTrail.value = d.trail;
+    if (d.wall) inWall.value = d.wall;
+    if (d.bg) inBg.value = d.bg;
+    if (d.vsize) inVsize.value = d.vsize;
+    build();
+    set3d(d.v3d);
+    setAlgo(d.algo);
+  }
+
+  // Show a short confirmation on a button, then put its label back.
+  function flash(btn, text) {
+    var was = btn.getAttribute('data-label') || btn.textContent;
+    btn.setAttribute('data-label', was);
+    btn.textContent = text;
+    clearTimeout(btn._t);
+    btn._t = setTimeout(function () { btn.textContent = was; }, 1600);
+  }
+
+  $('savedef').addEventListener('click', function () {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state()));
+      flash(this, 'Saved');
+    } catch (e) {
+      flash(this, 'Can\u2019t save here');
+    }
+  });
+  $('resetdef').addEventListener('click', function () {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    applyAll(factory);
+    flash(this, 'Reset');
+  });
+
+  function start(d) {
+    factory = state();                               // the built-in settings
+    var saved = null, merged = {}, k;
+    try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    for (k in saved || {}) merged[k] = saved[k];
+    for (k in d || {}) merged[k] = d[k];
+    applyAll(merged);
+    requestAnimationFrame(function (t) { last = t; requestAnimationFrame(frame); });
+  }
+
+  var hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(state);
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
+})();
+</script>
+</body>
+</html>

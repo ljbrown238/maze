@@ -1,0 +1,6 @@
+# Upload only what the site serves.
+/*
+!/maze-mice.html
+!/og.png
+!/favicon.ico
+!/vercel.json
